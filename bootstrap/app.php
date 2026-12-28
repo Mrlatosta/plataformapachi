@@ -24,6 +24,7 @@ return Application::configure(basePath: dirname(__DIR__))
 
         $middleware->alias([
             'medico.auth' => \App\Http\Middleware\MedicoAuth::class,
+            'laboratorio.auth' => \App\Http\Middleware\LaboratorioAuth::class,
             'rol' => \App\Http\Middleware\EnsureRol::class,
         ]);
     })

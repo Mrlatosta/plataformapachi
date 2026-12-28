@@ -22,6 +22,7 @@ class ReporteEstudio extends Model
         'reporte_id', 'estudio_id', 'orden', 'elaboro', 'valido', 'tipo_muestra', 'metodo', 'precio', 'observaciones',
         'incluir_en_reporte', 'estado', 'capturado_por', 'capturado_at', 'validado_por', 'validado_at', 'entregado_at',
         'muestra_metodo_cambiado_por', 'muestra_metodo_cambiado_at',
+        'repetir_el', 'repetir_contactado_at', 'repetir_contactado_por',
     ];
 
     protected $casts = [
@@ -30,6 +31,8 @@ class ReporteEstudio extends Model
         'validado_at' => 'datetime',
         'entregado_at' => 'datetime',
         'muestra_metodo_cambiado_at' => 'datetime',
+        'repetir_el' => 'date:Y-m-d',
+        'repetir_contactado_at' => 'datetime',
     ];
 
     public function reporte()

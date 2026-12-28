@@ -235,6 +235,7 @@ onBeforeUnmount(() => {
                                     <div>
                                         <p class="text-sm font-semibold text-gray-900">{{ reporte.nombre_cliente }}</p>
                                         <p class="text-xs text-gray-500">{{ reporte.email || 'Sin email' }}</p>
+                                        <p v-if="reporte.laboratorio" class="text-xs font-medium text-indigo-700">Maquila: {{ reporte.laboratorio }}</p>
                                     </div>
                                     <div class="flex items-center justify-between text-xs">
                                         <span class="text-gray-600">{{ reporte.edad }} años - {{ reporte.sexo }}</span>
@@ -285,6 +286,7 @@ onBeforeUnmount(() => {
                                         <td class="px-4 py-4">
                                             <div class="text-sm font-medium text-gray-900">{{ reporte.nombre_cliente }}</div>
                                             <div class="text-sm text-gray-500">{{ reporte.edad }} años · {{ reporte.sexo }}</div>
+                                            <div v-if="reporte.laboratorio" class="text-xs font-medium text-indigo-700">Maquila: {{ reporte.laboratorio }}</div>
                                         </td>
                                         <td class="px-4 py-4 whitespace-nowrap">
                                             <EstadoBadge :estado="reporte.estado" tipo="orden" />

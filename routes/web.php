@@ -18,6 +18,10 @@ use App\Http\Controllers\CitaController;
 use App\Http\Controllers\JornadaController;
 use App\Http\Controllers\UsuarioController;
 use App\Http\Controllers\ComisionController;
+use App\Http\Controllers\InventarioController;
+use App\Http\Controllers\LaboratorioController;
+use App\Http\Controllers\LaboratorioPortalController;
+use App\Http\Controllers\RepeticionController;
 
 
 Route::get('/', function () {
@@ -51,6 +55,9 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::get('/cotizaciones', fn () => Inertia::render('Cotizaciones'))->name('cotizaciones');
     Route::get('/pacientes', [PacienteController::class, 'page'])->name('pacientes');
     Route::get('/pacientes/{id}/historial', [PacienteController::class, 'historial'])->whereNumber('id')->name('pacientes.historial');
+    // Pacientes que ya deben repetir un estudio
+    Route::get('/repeticiones', [RepeticionController::class, 'page'])->name('repeticiones.index');
+    Route::patch('/repeticiones/{id}', [RepeticionController::class, 'contactado'])->whereNumber('id')->name('repeticiones.contactado');
     Route::get('/reportes', [ReporteController::class, 'index'])->name('reportes.index');
     Route::get('/reportes/{id}', [ReporteController::class, 'show'])->name('reportes.show');
 
@@ -58,6 +65,23 @@ Route::middleware(['auth', 'verified'])->group(function () {
         Route::get('/gestion-landing', [GestionLandingController::class, 'page'])->name('gestion.landing');
         Route::get('/gestion-estudios', fn () => Inertia::render('GestionEstudios'))->name('gestion.estudios');
         Route::get('/gestion-medicos', [MedicoController::class, 'page'])->name('gestion.medicos');
+
+        // Maquila para otros laboratorios: altas, precios, pagos y estado de cuenta
+        Route::get('/laboratorios', [LaboratorioController::class, 'page'])->name('laboratorios.index');
+        Route::post('/laboratorios', [LaboratorioController::class, 'store'])->name('laboratorios.store');
+        Route::get('/laboratorios/{id}', [LaboratorioController::class, 'show'])->whereNumber('id')->name('laboratorios.show');
+        Route::post('/laboratorios/{id}', [LaboratorioController::class, 'update'])->whereNumber('id')->name('laboratorios.update');
+        Route::delete('/laboratorios/{id}', [LaboratorioController::class, 'destroy'])->whereNumber('id')->name('laboratorios.destroy');
+        Route::put('/laboratorios/{id}/precios', [LaboratorioController::class, 'precios'])->whereNumber('id')->name('laboratorios.precios');
+        Route::get('/laboratorios/{id}/estado-cuenta', [LaboratorioController::class, 'estadoCuentaPdf'])->whereNumber('id')->name('laboratorios.estado-cuenta');
+        Route::patch('/laboratorios/ordenes/{id}/pago', [LaboratorioController::class, 'pago'])->whereNumber('id')->name('laboratorios.pago');
+
+        // Inventario de reactivos y consumibles
+        Route::get('/inventario', [InventarioController::class, 'page'])->name('inventario.index');
+        Route::post('/inventario', [InventarioController::class, 'store'])->name('inventario.store');
+        Route::put('/inventario/{id}', [InventarioController::class, 'update'])->whereNumber('id')->name('inventario.update');
+        Route::post('/inventario/{id}/movimientos', [InventarioController::class, 'movimiento'])->whereNumber('id')->name('inventario.movimiento');
+        Route::put('/inventario/estudios/{estudio}', [InventarioController::class, 'gasto'])->whereNumber('estudio')->name('inventario.gasto');
 
         // T12: comisiones por medico que refiere
         Route::get('/comisiones', [ComisionController::class, 'page'])->name('comisiones.index');
@@ -86,6 +110,7 @@ Route::middleware('auth')->group(function () {
     Route::get('/api/estudios', [EstudioController::class, 'index']);
     Route::get('/api/estudios/{id}', [EstudioController::class, 'show']);
     Route::get('/api/medicos', [MedicoController::class, 'index']);
+    Route::get('/api/laboratorios', [LaboratorioController::class, 'opciones']);
     // T12: alta rapida del medico desde la captura (sin duplicados)
     Route::post('/api/medicos/rapido', [MedicoController::class, 'rapido']);
 
@@ -174,6 +199,18 @@ Route::post('/medico/logout', [MedicoPortalController::class, 'logout'])->name('
 Route::middleware(['medico.auth'])->group(function () {
     Route::get('/medico/reportes', [MedicoPortalController::class, 'reportes'])->name('medico.reportes');
     Route::get('/medico/reportes/{id}/pdf', [ReporteController::class, 'pdfMedico'])->name('medico.reportes.pdf');
+    Route::get('/medico/reportes/{id}/historial', [MedicoPortalController::class, 'historial'])->whereNumber('id')->name('medico.historial');
+});
+
+// Portal de laboratorios clientes (maquila)
+Route::get('/laboratorio/login', [LaboratorioPortalController::class, 'showLogin'])->name('laboratorio.login');
+Route::post('/laboratorio/login', [LaboratorioPortalController::class, 'login'])
+    ->middleware('throttle:5,1')
+    ->name('laboratorio.login.post');
+Route::post('/laboratorio/logout', [LaboratorioPortalController::class, 'logout'])->name('laboratorio.logout');
+Route::middleware(['laboratorio.auth'])->group(function () {
+    Route::get('/laboratorio/reportes', [LaboratorioPortalController::class, 'reportes'])->name('laboratorio.reportes');
+    Route::get('/laboratorio/reportes/{id}/pdf', [ReporteController::class, 'pdfLaboratorio'])->whereNumber('id')->name('laboratorio.reportes.pdf');
 });
 
 // Verificación pública por QR: el token aleatorio de cada reporte es la única llave.

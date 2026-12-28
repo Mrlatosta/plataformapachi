@@ -45,6 +45,10 @@
               <SelectorMedico id="medico-solicitante" v-model="form.medico_id" :medicos="medicosDisponibles"
                 @nombre="(n) => (form.medico_solicitante = n)" @creado="agregarMedico" />
             </div>
+            <div v-if="laboratoriosDisponibles.length" class="space-y-2">
+              <label for="laboratorio" class="block text-sm font-medium text-gray-700">Laboratorio que envía</label>
+              <SelectorLaboratorio v-model="form.laboratorio_id" :laboratorios="laboratoriosDisponibles" />
+            </div>
           </div>
         </section>
 
@@ -245,6 +249,8 @@
                     placeholder="Opcional. Se imprime a todo el ancho debajo del estudio." />
                 </div>
 
+                <RepetirEstudio :id="`repetir-${index}`" v-model="estudio.repetir_el" :desde="form.toma_muestra" class="mb-4" />
+
                 <div class="overflow-x-auto rounded-lg border border-gray-200 bg-white">
                   <table class="min-w-full divide-y divide-gray-200">
                     <thead class="bg-gray-100">
@@ -417,6 +423,8 @@ import Interruptor from '@/Components/Captura/Interruptor.vue'
 import FilasRenales from '@/Components/Captura/FilasRenales.vue'
 import ListaOpciones from '@/Components/Captura/ListaOpciones.vue'
 import SelectorMedico from '@/Components/Captura/SelectorMedico.vue'
+import SelectorLaboratorio from '@/Components/Captura/SelectorLaboratorio.vue'
+import RepetirEstudio from '@/Components/Captura/RepetirEstudio.vue'
 import { analizarFuncionRenal } from '@/utils/funcionRenal'
 import {
   TIPOS_MUESTRA_COMUNES,
@@ -464,6 +472,7 @@ const form = reactive({
   fecha_validacion: '',
   medico_solicitante: '',
   medico_id: null,
+  laboratorio_id: null,
   aplica_iva: false,
   descuento: 0,
   cliente: clienteVacio(),
@@ -493,6 +502,29 @@ const agregarMedico = (medico) => {
   if (!medicosDisponibles.value.some(m => m.id === medico.id)) medicosDisponibles.value.push(medico)
 }
 
+let reiniciando = false
+// Maquila: precio del estudio para el laboratorio elegido (sin precio propio, el de BIOLAB)
+const laboratoriosDisponibles = ref([])
+const cargarLaboratorios = async () => {
+  try {
+    const { data } = await axios.get('/api/laboratorios')
+    laboratoriosDisponibles.value = data
+  } catch (e) {
+    console.error('Error al cargar laboratorios:', e)
+  }
+}
+const precioDe = (estudio) => {
+  const laboratorio = laboratoriosDisponibles.value.find(l => l.id === form.laboratorio_id)
+  return laboratorio?.precios[estudio.id] ?? (parseFloat(estudio.precio) || 0)
+}
+watch(() => form.laboratorio_id, (nuevo, anterior) => {
+  if (reiniciando || nuevo === anterior || !form.estudios.length) return
+  form.estudios.forEach(e => {
+    const catalogo = estudiosDisponibles.value.find(x => x.id === e.id)
+    if (catalogo) e.precio = precioDe(catalogo)
+  })
+  mostrarNotificacion(nuevo ? 'Se aplicaron los precios de este laboratorio' : 'Se aplicaron los precios de BIOLAB')
+}, { flush: 'sync' })
 const cargarEstudios = async () => {
   try {
     const { data } = await axios.get('/api/estudios')
@@ -513,7 +545,7 @@ const cargarMedicos = async () => {
 }
 
 onMounted(async () => {
-  await Promise.all([cargarEstudios(), cargarMedicos()])
+  await Promise.all([cargarEstudios(), cargarMedicos(), cargarLaboratorios()])
   if (props.cotizacionPrecargada) precargarDesdeCotizacion(props.cotizacionPrecargada)
 })
 
@@ -584,6 +616,7 @@ function nuevoEstudio(estudio, precio) {
     precio,
     observaciones: '',
     incluir_en_reporte: true,
+    repetir_el: null,
     examenes: (estudio.examenes || []).map(e => ({
       id: e.id,
       nombre_examen: e.nombre_examen,
@@ -657,7 +690,7 @@ function seleccionarEstudio(estudio) {
     return
   }
 
-  form.estudios.push(nuevoEstudio(estudio, parseFloat(estudio.precio) || 0))
+  form.estudios.push(nuevoEstudio(estudio, precioDe(estudio)))
   recalcularOrden(listasDeExamenes(), pacienteParaRango.value, form.estudios)
   mostrarNotificacion(`${estudio.nombre} agregado`, 'success', 2500)
 }
@@ -775,6 +808,9 @@ function limpiarFormulario() {
   form.fecha_validacion = ''
   form.medico_solicitante = ''
   form.medico_id = null
+  reiniciando = true // sin avisar del cambio de precios
+  form.laboratorio_id = null
+  reiniciando = false
   form.aplica_iva = false
   form.descuento = 0
   pacienteSeleccionado.value = null

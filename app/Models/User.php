@@ -64,6 +64,8 @@ class User extends Authenticatable
             'eliminar' => $admin,
             'captura_rapida' => $admin,
             'ver_comisiones' => $admin,
+            'gestionar_laboratorios' => $admin,
+            'gestionar_inventario' => $admin,
         ];
     }
 }

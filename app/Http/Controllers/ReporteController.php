@@ -6,6 +6,7 @@ use App\Models\CotizacionEstudio;
 use App\Models\Cotizacion;
 use App\Models\Estudio;
 use App\Models\Examen;
+use App\Models\Laboratorio;
 use App\Models\Medico;
 use App\Models\Paciente;
 use App\Models\Reporte;
@@ -86,6 +87,7 @@ class ReporteController extends Controller
             'fecha_validacion' => $admin ? 'required|date' : 'nullable|date',
             'medico_solicitante' => 'nullable|string|max:255',
             'medico_id' => 'nullable|exists:medicos,id',
+            'laboratorio_id' => 'nullable|integer|exists:laboratorios,id',
             'aplica_iva' => 'nullable|boolean',
             'descuento' => 'nullable|numeric|min:0|max:100',
             'estudios' => 'required|array|min:1',
@@ -98,6 +100,7 @@ class ReporteController extends Controller
             'estudios.*.precio' => $admin ? 'required|numeric|min:0' : 'nullable|numeric|min:0',
             'estudios.*.observaciones' => 'nullable|string',
             'estudios.*.incluir_en_reporte' => 'nullable|boolean',
+            'estudios.*.repetir_el' => 'nullable|date',
             'estudios.*.examenes' => 'required|array|min:1',
             'estudios.*.examenes.*.id' => 'required|exists:examenes,id',
             'estudios.*.examenes.*.resultado' => 'nullable|string',
@@ -150,6 +153,11 @@ class ReporteController extends Controller
                 ->each(function ($ce) use (&$precios) {
                     $precios[$ce->estudio_id] = (float) $ce->precio;
                 });
+        }
+
+        // Maquila: el laboratorio paga su propia lista de precios
+        if (! empty($validated['laboratorio_id'])) {
+            $precios = Laboratorio::find($validated['laboratorio_id'])->preciosPara($estudioIds);
         }
 
         return [$precios, $descuento];
@@ -275,6 +283,7 @@ class ReporteController extends Controller
                 'fecha_validacion' => $usuario->esAdmin() ? $validated['fecha_validacion'] : null,
                 'medico_solicitante' => $this->nombreMedico($validated['medico_id'] ?? null),
                 'medico_id' => $validated['medico_id'] ?? null,
+                'laboratorio_id' => $validated['laboratorio_id'] ?? null,
                 'aplica_iva' => filter_var($validated['aplica_iva'] ?? false, FILTER_VALIDATE_BOOLEAN),
                 'descuento' => $descuento,
             ]);
@@ -288,6 +297,7 @@ class ReporteController extends Controller
                     'precio' => $precios[$estudioData['id']] ?? 0,
                     'observaciones' => $estudioData['observaciones'] ?? null,
                     'incluir_en_reporte' => filter_var($estudioData['incluir_en_reporte'] ?? true, FILTER_VALIDATE_BOOLEAN),
+                    'repetir_el' => $estudioData['repetir_el'] ?? null,
                     ...$this->datosDeCaptura($usuario, $estudioData['examenes'], $estudioData['valido'] ?? null),
                 ]);
 
@@ -511,6 +521,21 @@ class ReporteController extends Controller
     }
 
     /**
+     * PDF para el portal de laboratorios (maquila): solo sus ordenes y lo validado.
+     */
+    public function pdfLaboratorio($reporteId)
+    {
+        $reporte = Reporte::with(ReportePdf::RELACIONES)
+            ->where('laboratorio_id', session('laboratorio_id'))
+            ->findOrFail($reporteId);
+
+        $estado = ReportePdf::filtrar($reporte, null, true);
+        abort_if($estado['vacio'], 404, 'Los resultados de esta orden aún no están listos.');
+
+        return ReportePdf::generar($reporte, $estado)->stream($reporte->nombreArchivo());
+    }
+
+    /**
      * T6: enlace seguro (el del QR) para mandar el PDF al paciente por WhatsApp o
      * correo. Solo si todo lo que se imprime esta validado; marca la orden entregada.
      */
@@ -689,6 +714,8 @@ class ReporteController extends Controller
             'estudios' => 'nullable|array',
             'estudios.*.incluir_en_reporte' => 'nullable|boolean',
             'medico_id' => 'nullable|exists:medicos,id',
+            'laboratorio_id' => 'nullable|integer|exists:laboratorios,id',
+            'estudios.*.repetir_el' => 'nullable|date',
         ]);
 
         $usuario = $request->user();
@@ -712,6 +739,11 @@ class ReporteController extends Controller
                         ? $this->nombreMedico($medicoId)
                         : ($request->input('medico_solicitante') === $reporte->medico_solicitante ? $reporte->medico_solicitante : null),
                 ]);
+            }
+
+            // Maquila: cambia quien ve los resultados y a quien se le cobra; solo el administrador
+            if ($admin && $request->exists('laboratorio_id')) {
+                $reporte->update(['laboratorio_id' => $request->input('laboratorio_id') ?: null]);
             }
 
             if ($request->has('aplica_iva')) {
@@ -762,7 +794,9 @@ class ReporteController extends Controller
                 });
 
             $estudiosCatalogo = Estudio::whereIn('id', $estudiosPayload->pluck('estudio_id')->filter())->get()->keyBy('id');
-            $catalogo = $estudiosCatalogo->pluck('precio', 'id');
+            $catalogo = $reporte->laboratorio_id
+                ? $reporte->laboratorio()->first()->preciosPara($estudiosCatalogo->keys())
+                : $estudiosCatalogo->pluck('precio', 'id');
 
             foreach ($estudiosPayload as $indice => $estudioData) {
                 $reporteEstudio = ! empty($estudioData['id'])
@@ -782,6 +816,16 @@ class ReporteController extends Controller
                 ];
                 if (array_key_exists('incluir_en_reporte', $estudioData)) {
                     $datos['incluir_en_reporte'] = filter_var($estudioData['incluir_en_reporte'], FILTER_VALIDATE_BOOLEAN);
+                }
+
+                if (array_key_exists('repetir_el', $estudioData)) {
+                    $repetir = $estudioData['repetir_el'] ? substr((string) $estudioData['repetir_el'], 0, 10) : null;
+                    $datos['repetir_el'] = $repetir;
+                    // Con otra fecha hay que volver a contactar al paciente
+                    if ($reporteEstudio && $repetir !== $reporteEstudio->repetir_el?->format('Y-m-d')) {
+                        $datos['repetir_contactado_at'] = null;
+                        $datos['repetir_contactado_por'] = null;
+                    }
                 }
 
                 if ($reporteEstudio) {
@@ -909,7 +953,7 @@ class ReporteController extends Controller
 
     public function index(Request $request)
     {
-        $query = Reporte::with(['estudios.estudio'])
+        $query = Reporte::with(['estudios.estudio', 'laboratorio:id,nombre'])
             ->orderBy('created_at', 'desc')
             ->orderBy('id', 'desc');
 
@@ -949,6 +993,7 @@ class ReporteController extends Controller
                 'fecha_reporte' => $reporte->fecha_reporte,
                 'fecha_validacion' => $reporte->fecha_validacion,
                 'medico_solicitante' => $reporte->medico_solicitante,
+                'laboratorio' => $reporte->laboratorio?->nombre,
                 'created_at' => $reporte->created_at,
                 'aplica_iva' => (bool) $reporte->aplica_iva,
                 'total_estudios' => $reporte->estudios->count(),
@@ -1000,6 +1045,7 @@ class ReporteController extends Controller
                 'fecha_validacion' => $reporte->fecha_validacion,
                 'medico_solicitante' => $reporte->medico_solicitante,
                 'medico_id' => $reporte->medico_id,
+                'laboratorio_id' => $reporte->laboratorio_id,
                 'aplica_iva' => (bool) $reporte->aplica_iva,
                 'descuento' => (float) $reporte->descuento,
                 'porcentaje_iva' => (float) config('facturacion.iva'),
@@ -1031,6 +1077,7 @@ class ReporteController extends Controller
                     'validado_por' => $re->validadoPor?->name,
                     'validado_at' => $re->validado_at,
                     'entregado_at' => $re->entregado_at,
+                    'repetir_el' => $re->repetir_el?->format('Y-m-d'),
                     'resultados' => $re->resultados->map(fn ($resultado) => [
                         'id' => $resultado->id,
                         'examen_id' => $resultado->examen_id,

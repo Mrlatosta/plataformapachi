@@ -24,6 +24,10 @@ const CUALITATIVOS = {
     negativo: 'positivo',
     'no reactivo': 'reactivo',
     ausente: 'presente',
+    // Cuando lo esperado es lo contrario (p. ej. inmunidad)
+    positivo: 'negativo',
+    reactivo: 'no reactivo',
+    presente: 'ausente',
 };
 
 const normalizar = (valor) => {
@@ -186,7 +190,9 @@ const claveCualitativa = (valorReferencia) => {
     if (!referencia || /\d/.test(referencia)) return null;
 
     return Object.keys(CUALITATIVOS).find(
-        (normal) => referencia === normal || new RegExp(`^${normal}\\b`).test(referencia),
+        // "Positivo/Negativo" enumera opciones: no dice cuál es la esperada
+        (normal) => !(['positivo', 'reactivo', 'presente'].includes(normal) && referencia.includes(CUALITATIVOS[normal]))
+            && (referencia === normal || new RegExp(`^${normal}\\b`).test(referencia)),
     ) ?? null;
 };
 

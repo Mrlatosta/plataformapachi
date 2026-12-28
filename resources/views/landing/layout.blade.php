@@ -84,6 +84,7 @@
             <nav class="site-footer__links" aria-label="Enlaces secundarios">
                 <a href="{{ route('novedades.index') }}">Novedades</a>
                 <a href="{{ url('/medico/login') }}">Acceso para médicos</a>
+                <a href="{{ url('/laboratorio/login') }}">Acceso para laboratorios</a>
                 <a href="{{ $ancla('preguntas') }}">Empresas y consultorios</a>
             </nav>
         </div>

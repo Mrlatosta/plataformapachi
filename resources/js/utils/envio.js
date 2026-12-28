@@ -5,7 +5,7 @@ import axios from 'axios';
 const soloDigitos = (telefono) => String(telefono ?? '').replace(/\D/g, '');
 
 // 9981234567 -> 529981234567 (WhatsApp necesita la lada del país)
-const telefonoWhatsApp = (telefono) => {
+export const telefonoWhatsApp = (telefono) => {
     const digitos = soloDigitos(telefono);
     if (digitos.length === 10) return `52${digitos}`;
     return digitos;

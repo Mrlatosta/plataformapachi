@@ -14,6 +14,10 @@ export default {
 
     theme: {
         extend: {
+            // Colores del logo (portales de médicos y laboratorios)
+            colors: {
+                biolab: { azul: '#283a77', noche: '#1c2a5c', verde: '#058743', lima: '#5fb832', cielo: '#1287b5', fondo: '#f0f7f8' },
+            },
             fontFamily: {
                 sans: ['Figtree', ...defaultTheme.fontFamily.sans],
             },

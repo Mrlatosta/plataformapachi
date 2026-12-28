@@ -2,6 +2,7 @@
 
 namespace App\Http\Middleware;
 
+use App\Services\Repeticiones;
 use Illuminate\Http\Request;
 use Inertia\Middleware;
 
@@ -44,6 +45,8 @@ class HandleInertiaRequests extends Middleware
                 // T6: que opciones mostrar; la seguridad real esta en el middleware 'rol'
                 'permisos' => $usuario?->permisos() ?? [],
             ],
+            // Aviso de la campana; si falla no debe tirar el resto del panel
+            'repeticionesPendientes' => fn () => $usuario ? rescue(fn () => Repeticiones::porContactar(), 0) : 0,
         ];
     }
 }

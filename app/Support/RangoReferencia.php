@@ -48,6 +48,10 @@ class RangoReferencia
         'negativo' => 'positivo',
         'no reactivo' => 'reactivo',
         'ausente' => 'presente',
+        // Cuando lo esperado es lo contrario (p. ej. inmunidad)
+        'positivo' => 'negativo',
+        'reactivo' => 'no reactivo',
+        'presente' => 'ausente',
     ];
 
     /**
@@ -74,7 +78,7 @@ class RangoReferencia
             return null;
         }
 
-        $intervalo = self::intervaloDeNiveles($niveles) ?? self::intervaloDeTexto($valorReferencia, $sexo, $edad);
+        $intervalo = self::intervalo($valorReferencia, $sexo, $edad, $niveles);
         if ($intervalo === null) {
             return null;
         }
@@ -155,6 +159,14 @@ class RangoReferencia
             self::BAJO => '↓',
             default => '',
         };
+    }
+
+    /**
+     * [min, max] que le toca al paciente (cualquiera puede ser null), o null si no se conoce.
+     */
+    public static function intervalo($valorReferencia, $sexo = null, $edad = null, $niveles = null): ?array
+    {
+        return self::intervaloDeNiveles($niveles) ?? self::intervaloDeTexto($valorReferencia, $sexo, $edad);
     }
 
     /**
@@ -311,7 +323,11 @@ class RangoReferencia
             return null;
         }
 
-        foreach (array_keys(self::CUALITATIVOS) as $normal) {
+        foreach (self::CUALITATIVOS as $normal => $anormal) {
+            // "Positivo/Negativo" enumera opciones: no dice cual es la esperada
+            if (in_array($normal, ['positivo', 'reactivo', 'presente'], true) && str_contains($referencia, $anormal)) {
+                continue;
+            }
             if ($referencia === $normal || preg_match('/^' . preg_quote($normal, '/') . '\b/u', $referencia)) {
                 return $normal;
             }

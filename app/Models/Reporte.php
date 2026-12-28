@@ -38,6 +38,7 @@ class Reporte extends Model
     'fecha_validacion',
     'medico_solicitante',
     'medico_id',
+    'laboratorio_id',
     'aplica_iva',
     'descuento',
 ];
@@ -66,6 +67,18 @@ class Reporte extends Model
     public function medico()
     {
         return $this->belongsTo(Medico::class);
+    }
+
+    /** Maquila: laboratorio que envio al paciente. */
+    public function laboratorio()
+    {
+        return $this->belongsTo(Laboratorio::class);
+    }
+
+    /** Abonos vigentes (sin los anulados). */
+    public function pagos()
+    {
+        return $this->hasMany(Pago::class)->whereNull('anulado_at');
     }
 
     /** T12: comision del medico que refirio la orden. */
@@ -142,5 +155,16 @@ class Reporte extends Model
     public function getTotalAttribute(): float
     {
         return round($this->base_gravable + $this->monto_iva, 2);
+    }
+
+    public function getAbonadoAttribute(): float
+    {
+        return round((float) $this->pagos->sum('monto'), 2);
+    }
+
+    /** Lo que falta por pagar. */
+    public function getSaldoAttribute(): float
+    {
+        return max(0.0, round($this->total - $this->abonado, 2));
     }
 }

@@ -10,6 +10,8 @@ import ResultadoCelda from '@/Components/Captura/ResultadoCelda.vue';
 import FilasRenales from '@/Components/Captura/FilasRenales.vue';
 import ListaOpciones from '@/Components/Captura/ListaOpciones.vue';
 import SelectorMedico from '@/Components/Captura/SelectorMedico.vue';
+import SelectorLaboratorio from '@/Components/Captura/SelectorLaboratorio.vue';
+import RepetirEstudio from '@/Components/Captura/RepetirEstudio.vue';
 import { analizarFuncionRenal } from '@/utils/funcionRenal';
 import {
     TIPOS_MUESTRA_COMUNES,
@@ -64,6 +66,7 @@ const form = reactive({
     fecha_validacion: '',
     medico_solicitante: '',
     medico_id: null,
+    laboratorio_id: null,
     aplica_iva: false,
     descuento: 0,
     cliente: { nombre: '', email: '', fecha_nacimiento: '', edad: '', sexo: '' },
@@ -96,6 +99,7 @@ const hydrateForm = () => {
     form.fecha_validacion = normalizeDatetime(data.fecha_validacion);
     form.medico_solicitante = data.medico_solicitante || '';
     form.medico_id = data.medico_id ?? null;
+    form.laboratorio_id = data.laboratorio_id ?? null;
     form.aplica_iva = Boolean(data.aplica_iva);
     form.descuento = Number(data.descuento) || 0;
 
@@ -161,11 +165,27 @@ watch(() => props.reporte, () => { hayCambios.value = false; }, { flush: 'post' 
 
 onMounted(async () => {
     hayCambios.value = false;
-    const [estudiosRes, medicosRes] = await Promise.all([axios.get('/api/estudios'), axios.get('/api/medicos')]);
+    const [estudiosRes, medicosRes, laboratoriosRes] = await Promise.all([axios.get('/api/estudios'), axios.get('/api/medicos'), axios.get('/api/laboratorios')]);
+    laboratoriosDisponibles.value = laboratoriosRes.data;
     estudiosDisponibles.value = estudiosRes.data;
     medicosDisponibles.value = medicosRes.data;
     anteriores.cargar(props.reporte.paciente_id, props.reporte.id);
 });
+
+// Maquila: precio del estudio para el laboratorio elegido (sin precio propio, el de BIOLAB)
+const laboratoriosDisponibles = ref([]);
+const precioDe = (estudio) => {
+    const laboratorio = laboratoriosDisponibles.value.find((l) => l.id === form.laboratorio_id);
+    return laboratorio?.precios[estudio.id] ?? Number(estudio.precio || 0);
+};
+const cambiarLaboratorio = (id) => {
+    form.laboratorio_id = id;
+    if (!window.confirm('¿Cambiar también los precios de esta orden a los de ' + (id ? 'este laboratorio' : 'BIOLAB') + '?')) return;
+    form.estudios.forEach((e) => {
+        const catalogo = estudiosDisponibles.value.find((x) => x.id === Number(e.estudio_id));
+        if (catalogo) e.precio = precioDe(catalogo);
+    });
+};
 
 const agregarMedico = (medico) => {
     if (!medicosDisponibles.value.some((m) => m.id === medico.id)) medicosDisponibles.value.push(medico);
@@ -223,7 +243,8 @@ const agregarEstudio = (estudio) => {
         elaboro: esAdmin.value ? RESPONSABLE : '',
         valido: RESPONSABLE,
         observaciones: '',
-        precio: Number(estudio.precio || 0),
+        repetir_el: null,
+        precio: precioDe(estudio),
         leyenda: estudio.leyenda || '',
         incluir_en_reporte: true,
         estado: 'pendiente',
@@ -278,6 +299,7 @@ const guardarCambios = async () => {
             fecha_validacion: form.fecha_validacion,
             medico_solicitante: form.medico_solicitante,
             medico_id: form.medico_id,
+            laboratorio_id: form.laboratorio_id,
             aplica_iva: form.aplica_iva,
             descuento: Number(form.descuento) || 0,
             cliente: { ...form.cliente },
@@ -292,6 +314,7 @@ const guardarCambios = async () => {
                 observaciones: estudio.observaciones,
                 precio: Number(estudio.precio || 0),
                 incluir_en_reporte: estudio.incluir_en_reporte,
+                repetir_el: estudio.repetir_el || null,
                 resultados: (estudio.resultados || []).map((resultado) => ({
                     id: resultado.id,
                     examen_id: resultado.examen_id,
@@ -468,6 +491,10 @@ const imprimirComplementario = () => {
                             <SelectorMedico id="medico-solicitante" v-model="form.medico_id" :medicos="medicosDisponibles" :legado="medicoLegado"
                                 @nombre="(n) => (form.medico_solicitante = n)" @creado="agregarMedico" />
                         </div>
+                        <div v-if="laboratoriosDisponibles.length" class="sm:col-span-2">
+                            <label for="laboratorio" class="block text-sm font-medium text-gray-700 mb-1">Laboratorio que envía</label>
+                            <SelectorLaboratorio :model-value="form.laboratorio_id" :laboratorios="laboratoriosDisponibles" :disabled="!esAdmin" @update:model-value="cambiarLaboratorio" />
+                        </div>
                     </div>
                 </div>
 
@@ -602,6 +629,8 @@ const imprimirComplementario = () => {
                             <label :for="`obs-${index}`" class="block text-sm font-medium text-gray-700 mb-1">Observaciones</label>
                             <textarea :id="`obs-${index}`" v-model="estudio.observaciones" rows="2" class="w-full rounded-lg border-gray-300 text-sm focus:border-blue-500 focus:ring-blue-500" />
                         </div>
+
+                        <RepetirEstudio :id="`repetir-${index}`" v-model="estudio.repetir_el" :desde="form.toma_muestra" />
 
                         <div v-if="estudio.leyenda" class="p-3 bg-yellow-50 border-l-4 border-yellow-400 rounded text-sm text-gray-700">
                             <span class="font-semibold">Leyenda:</span> {{ estudio.leyenda }}
