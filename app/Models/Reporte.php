@@ -39,12 +39,14 @@ class Reporte extends Model
     'medico_solicitante',
     'medico_id',
     'laboratorio_id',
+    'queda_a_deber',
     'aplica_iva',
     'descuento',
 ];
 
     protected $casts = [
         'aplica_iva' => 'boolean',
+        'queda_a_deber' => 'boolean',
         'descuento' => 'float',
     ];
 

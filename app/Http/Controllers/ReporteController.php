@@ -14,6 +14,7 @@ use App\Models\ReporteEstudio;
 use App\Models\ResultadoExamen;
 use App\Models\User;
 use App\Services\Comisiones;
+use App\Services\CuentaPaciente;
 use App\Services\ReportePdf;
 use App\Support\QrVerificacion;
 use App\Support\RangoReferencia;
@@ -22,6 +23,7 @@ use Illuminate\Database\Eloquent\Collection as EloquentCollection;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 
 class ReporteController extends Controller
@@ -90,6 +92,8 @@ class ReporteController extends Controller
             'laboratorio_id' => 'nullable|integer|exists:laboratorios,id',
             'aplica_iva' => 'nullable|boolean',
             'descuento' => 'nullable|numeric|min:0|max:100',
+            'queda_a_deber' => 'nullable|boolean',
+            'abono_inicial' => 'nullable|numeric|min:0|max:9999999',
             'estudios' => 'required|array|min:1',
             'estudios.*.id' => 'required|exists:estudios,id',
             'estudios.*.orden' => 'nullable|integer',
@@ -122,6 +126,7 @@ class ReporteController extends Controller
             'estudios.min' => 'Debe agregar al menos un estudio',
             'estudios.*.precio.required' => 'Cada estudio debe tener un precio',
             'estudios.*.precio.min' => 'El precio debe ser mayor o igual a 0',
+            'abono_inicial.*' => 'Lo que deja a cuenta debe ser un número mayor o igual a 0',
         ];
     }
 
@@ -318,6 +323,11 @@ class ReporteController extends Controller
                         ),
                     ]);
                 }
+            }
+
+            // Ticket 7: la maquila se cobra al laboratorio, no al paciente
+            if (($validated['queda_a_deber'] ?? false) && ! $reporte->laboratorio_id) {
+                CuentaPaciente::abrir($reporte, (float) ($validated['abono_inicial'] ?? 0), $usuario);
             }
 
             return $reporte;
@@ -743,7 +753,16 @@ class ReporteController extends Controller
 
             // Maquila: cambia quien ve los resultados y a quien se le cobra; solo el administrador
             if ($admin && $request->exists('laboratorio_id')) {
-                $reporte->update(['laboratorio_id' => $request->input('laboratorio_id') ?: null]);
+                $laboratorioId = $request->input('laboratorio_id') ?: null;
+                if ((int) $laboratorioId !== (int) $reporte->laboratorio_id) {
+                    // Los abonos son de quien los hizo: no pasan a la cuenta de otro
+                    if ($reporte->pagos()->exists()) {
+                        throw ValidationException::withMessages([
+                            'laboratorio_id' => 'Esta orden ya tiene pagos registrados. Anúlalos antes de cambiar el laboratorio.',
+                        ]);
+                    }
+                    $reporte->update(['laboratorio_id' => $laboratorioId, 'queda_a_deber' => false]);
+                }
             }
 
             if ($request->has('aplica_iva')) {
@@ -953,7 +972,7 @@ class ReporteController extends Controller
 
     public function index(Request $request)
     {
-        $query = Reporte::with(['estudios.estudio', 'laboratorio:id,nombre'])
+        $query = Reporte::with(['estudios.estudio', 'laboratorio:id,nombre', 'pagos'])
             ->orderBy('created_at', 'desc')
             ->orderBy('id', 'desc');
 
@@ -1002,6 +1021,7 @@ class ReporteController extends Controller
                 'monto_descuento' => $reporte->monto_descuento,
                 'iva' => $reporte->monto_iva,
                 'total_precio' => $reporte->total,
+                'saldo' => $reporte->queda_a_deber ? $reporte->saldo : 0,
                 'estado' => self::estadoOrden($reporte->estudios),
             ];
         });
@@ -1049,6 +1069,8 @@ class ReporteController extends Controller
                 'aplica_iva' => (bool) $reporte->aplica_iva,
                 'descuento' => (float) $reporte->descuento,
                 'porcentaje_iva' => (float) config('facturacion.iva'),
+                'queda_a_deber' => $reporte->queda_a_deber,
+                'saldo' => $reporte->queda_a_deber ? $reporte->saldo : 0,
                 'created_at' => $reporte->created_at,
                 'estado' => self::estadoOrden($reporte->estudios),
                 'estudios' => $reporte->estudios->map(fn (ReporteEstudio $re) => [

@@ -525,7 +525,7 @@ async function eliminarPaciente(paciente) {
     }
   } catch (error) {
     console.error('Error al eliminar paciente:', error)
-    mostrarNotificacion('Error al eliminar el paciente', 'error')
+    mostrarNotificacion(error.response?.data?.message || 'Error al eliminar el paciente', 'error')
   }
 }
 

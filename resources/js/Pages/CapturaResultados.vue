@@ -329,6 +329,22 @@
               <span class="text-gray-600 text-lg mr-3">Total de la orden:</span>
               <span class="text-3xl font-bold text-green-600">${{ totalConIva.toFixed(2) }}</span>
             </div>
+            <!-- Ticket 7: solo se registra la excepción; la maquila se cobra al laboratorio -->
+            <div v-if="!form.laboratorio_id" class="mt-3 p-3 border border-gray-300 rounded-lg">
+              <label class="flex items-start gap-3 cursor-pointer">
+                <input id="queda-a-deber" type="checkbox" class="mt-0.5 w-5 h-5 text-green-600 border-gray-300 rounded focus:ring-green-500" v-model="form.queda_a_deber" />
+                <span>
+                  <span class="block text-sm font-medium text-gray-700">Queda a deber</span>
+                  <span class="block text-xs text-gray-500">Márcalo solo si no pagó completo. Se suma a su cuenta.</span>
+                </span>
+              </label>
+              <div v-if="form.queda_a_deber" class="mt-3 flex flex-wrap items-center justify-between gap-3 text-sm text-gray-700">
+                <label for="abono-inicial" class="font-medium">Deja a cuenta ($)</label>
+                <input id="abono-inicial" type="number" min="0" :max="totalConIva" step="0.01" placeholder="0.00" v-model.number="form.abono_inicial"
+                  class="w-28 text-sm text-right rounded-lg border-gray-300 focus:border-green-500 focus:ring-green-500" />
+                <span class="basis-full text-right">Debe <strong>${{ Math.max(0, totalConIva - (Number(form.abono_inicial) || 0)).toFixed(2) }}</strong></span>
+              </div>
+            </div>
           </div>
           <div class="flex flex-col gap-2 w-full lg:w-auto">
             <div class="flex flex-col sm:flex-row gap-3">
@@ -475,6 +491,8 @@ const form = reactive({
   laboratorio_id: null,
   aplica_iva: false,
   descuento: 0,
+  queda_a_deber: false,
+  abono_inicial: null,
   cliente: clienteVacio(),
   estudios: [],
 })
@@ -813,6 +831,8 @@ function limpiarFormulario() {
   reiniciando = false
   form.aplica_iva = false
   form.descuento = 0
+  form.queda_a_deber = false
+  form.abono_inicial = null
   pacienteSeleccionado.value = null
   anteriores.cargar(null)
 }

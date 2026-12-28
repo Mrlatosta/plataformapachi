@@ -6,6 +6,7 @@ use App\Models\Paciente;
 use App\Models\Reporte;
 use App\Models\ReporteEstudio;
 use App\Models\ResultadoExamen;
+use App\Services\CuentaPaciente;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
 
@@ -123,7 +124,14 @@ class PacienteController extends Controller
 
     public function destroy($id)
     {
-        Paciente::findOrFail($id)->delete();
+        $paciente = Paciente::findOrFail($id);
+
+        // Sus ordenes se quedan, pero sin paciente ya no habria a quien cobrarle
+        if (CuentaPaciente::saldo($paciente->id) > 0) {
+            return response()->json(['message' => 'Este paciente tiene saldo pendiente. Liquida su cuenta antes de eliminarlo.'], 422);
+        }
+
+        $paciente->delete();
 
         return response()->json(['message' => 'Paciente eliminado correctamente']);
     }
@@ -247,6 +255,7 @@ class PacienteController extends Controller
                 'edad' => $paciente->fecha_nacimiento ? $paciente->fecha_nacimiento->age : $paciente->edad,
             ],
             'ordenes' => $ordenes,
+            'saldo' => CuentaPaciente::saldo($paciente->id),
         ]);
     }
 }

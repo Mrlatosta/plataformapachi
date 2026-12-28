@@ -700,6 +700,11 @@ const imprimirComplementario = () => {
                                 <p v-if="form.aplica_iva" class="text-sm opacity-90">IVA ({{ IVA_PORCENTAJE }}%): {{ formatCurrency(montoIva) }}</p>
                             </template>
                             <p class="text-2xl font-bold">{{ formatCurrency(totalConIva) }}</p>
+                            <!-- Ticket 7: la maquila se cobra al laboratorio -->
+                            <p v-if="reporte.paciente_id && !reporte.laboratorio_id" class="mb-0 text-sm">
+                                <span v-if="reporte.saldo > 0" class="font-semibold text-amber-300">Debe {{ formatCurrency(reporte.saldo) }} · </span>
+                                <Link :href="route('cuentas.show', reporte.paciente_id)" class="text-white underline">Cuenta del paciente</Link>
+                            </p>
                         </div>
                     </div>
                 </div>

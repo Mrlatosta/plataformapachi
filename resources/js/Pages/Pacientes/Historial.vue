@@ -5,11 +5,13 @@ import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
 import { Head, Link } from '@inertiajs/vue3';
 import EstadoBadge from '@/Components/Captura/EstadoBadge.vue';
 import { formatoFechaCorta, formatoFechaHora } from '@/utils/captura';
+import { moneda } from '@/utils/formato';
 import { flechaRango } from '@/utils/rangoReferencia';
 
 const props = defineProps({
     paciente: Object,
     ordenes: Array,
+    saldo: { type: Number, default: 0 },
 });
 
 // La orden más reciente abierta; las demás se expanden al hacer clic
@@ -41,6 +43,10 @@ const marca = (r) => (r.fuera_rango ? (flechaRango(r.direccion_rango) || '*') : 
                     <Link :href="route('captura.resultados')"
                         class="px-3 py-2 bg-emerald-600 text-white text-sm font-medium rounded-lg hover:bg-emerald-700">
                         Nueva captura
+                    </Link>
+                    <Link :href="route('cuentas.show', paciente.id)"
+                        class="px-3 py-2 bg-white border border-gray-300 text-sm rounded-lg no-underline hover:bg-gray-50" :class="saldo > 0 ? 'font-semibold text-amber-800' : 'text-gray-700'">
+                        {{ saldo > 0 ? `Debe ${moneda(saldo)}` : 'Estado de cuenta' }}
                     </Link>
                     <Link :href="route('pacientes')"
                         class="px-3 py-2 bg-white border border-gray-300 text-gray-700 text-sm rounded-lg hover:bg-gray-50">

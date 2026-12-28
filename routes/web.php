@@ -9,6 +9,7 @@ use App\Http\Controllers\CapturaResultadosController;
 use App\Http\Controllers\ReporteController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\CotizacionController;
+use App\Http\Controllers\CuentaPacienteController;
 use App\Http\Controllers\PacienteController;
 use App\Http\Controllers\MedicoController;
 use App\Http\Controllers\MedicoPortalController;
@@ -55,6 +56,12 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::get('/cotizaciones', fn () => Inertia::render('Cotizaciones'))->name('cotizaciones');
     Route::get('/pacientes', [PacienteController::class, 'page'])->name('pacientes');
     Route::get('/pacientes/{id}/historial', [PacienteController::class, 'historial'])->whereNumber('id')->name('pacientes.historial');
+    // Ticket 7: pacientes con tickets sin pagar, abonos y estado de cuenta
+    Route::get('/cuentas', [CuentaPacienteController::class, 'page'])->name('cuentas.index');
+    Route::get('/pacientes/{id}/cuenta', [CuentaPacienteController::class, 'show'])->whereNumber('id')->name('cuentas.show');
+    Route::post('/pacientes/{id}/abonos', [CuentaPacienteController::class, 'abonar'])->whereNumber('id')->name('cuentas.abonar');
+    Route::get('/pacientes/{id}/estado-cuenta', [CuentaPacienteController::class, 'pdf'])->whereNumber('id')->name('cuentas.pdf');
+    Route::post('/cuentas/ordenes/{orden}', [CuentaPacienteController::class, 'marcar'])->whereNumber('orden')->name('cuentas.marcar');
     // Pacientes que ya deben repetir un estudio
     Route::get('/repeticiones', [RepeticionController::class, 'page'])->name('repeticiones.index');
     Route::patch('/repeticiones/{id}', [RepeticionController::class, 'contactado'])->whereNumber('id')->name('repeticiones.contactado');
@@ -75,6 +82,10 @@ Route::middleware(['auth', 'verified'])->group(function () {
         Route::put('/laboratorios/{id}/precios', [LaboratorioController::class, 'precios'])->whereNumber('id')->name('laboratorios.precios');
         Route::get('/laboratorios/{id}/estado-cuenta', [LaboratorioController::class, 'estadoCuentaPdf'])->whereNumber('id')->name('laboratorios.estado-cuenta');
         Route::patch('/laboratorios/ordenes/{id}/pago', [LaboratorioController::class, 'pago'])->whereNumber('id')->name('laboratorios.pago');
+
+        // Borrar deudas o abonos: solo el administrador
+        Route::delete('/cuentas/ordenes/{orden}', [CuentaPacienteController::class, 'desmarcar'])->whereNumber('orden')->name('cuentas.desmarcar');
+        Route::delete('/cuentas/abonos/{pago}', [CuentaPacienteController::class, 'anular'])->whereNumber('pago')->name('cuentas.anular');
 
         // Inventario de reactivos y consumibles
         Route::get('/inventario', [InventarioController::class, 'page'])->name('inventario.index');

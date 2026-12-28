@@ -241,6 +241,7 @@ onBeforeUnmount(() => {
                                         <span class="text-gray-600">{{ reporte.edad }} años - {{ reporte.sexo }}</span>
                                         <span class="text-right">
                                             <span class="block font-semibold text-gray-900">{{ formatCurrency(reporte.total_precio) }}</span>
+                                            <span v-if="reporte.saldo > 0" class="block font-semibold text-amber-800">Debe {{ formatCurrency(reporte.saldo) }}</span>
                                             <span v-if="reporte.descuento > 0" class="block text-[10px] text-red-600">Descuento {{ reporte.descuento }}%</span>
                                             <span v-if="reporte.aplica_iva" class="block text-[10px] text-emerald-600">IVA incluido</span>
                                         </span>
@@ -294,6 +295,7 @@ onBeforeUnmount(() => {
                                         </td>
                                         <td class="px-4 py-4 whitespace-nowrap text-sm font-medium text-gray-900">
                                             {{ formatCurrency(reporte.total_precio) }}
+                                            <Link v-if="reporte.saldo > 0" :href="route('cuentas.show', reporte.paciente_id)" class="block text-xs font-semibold text-amber-800">Debe {{ formatCurrency(reporte.saldo) }}</Link>
                                             <span v-if="reporte.descuento > 0" class="block text-xs font-normal text-red-600">
                                                 Descuento {{ reporte.descuento }}%: -{{ formatCurrency(reporte.monto_descuento) }}
                                             </span>

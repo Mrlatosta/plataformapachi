@@ -66,6 +66,7 @@ class User extends Authenticatable
             'ver_comisiones' => $admin,
             'gestionar_laboratorios' => $admin,
             'gestionar_inventario' => $admin,
+            'anular_abonos' => $admin,
         ];
     }
 }

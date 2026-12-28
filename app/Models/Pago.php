@@ -14,4 +14,9 @@ class Pago extends Model
         'pagado_at' => 'datetime',
         'anulado_at' => 'datetime',
     ];
+
+    public function registradoPor()
+    {
+        return $this->belongsTo(User::class, 'registrado_por');
+    }
 }
