@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\Laboratorio;
+use App\Services\RegistroBitacora;
 use App\Models\Reporte;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
@@ -33,17 +34,23 @@ class LaboratorioPortalController extends Controller
         $laboratorio = Laboratorio::where('usuario', $request->usuario)->where('activo', true)->first();
 
         if (! $laboratorio?->password || ! Hash::check($request->password, $laboratorio->password)) {
+            RegistroBitacora::anotar('sesion', 'Intento fallido de entrar al portal de laboratorios con «'.mb_substr($request->usuario, 0, 100).'»');
+
             return back()->withErrors(['usuario' => 'Usuario o contraseña incorrectos']);
         }
 
         $request->session()->regenerate();
         session(['laboratorio_id' => $laboratorio->id, 'laboratorio_nombre' => $laboratorio->nombre]);
+        RegistroBitacora::anotar('sesion', 'Inició sesión', null, ['laboratorio', $laboratorio->id, $laboratorio->nombre]);
 
         return redirect()->route('laboratorio.reportes');
     }
 
     public function logout()
     {
+        if (session()->has('laboratorio_id')) {
+            RegistroBitacora::anotar('sesion', 'Cerró sesión');
+        }
         session()->forget(['laboratorio_id', 'laboratorio_nombre']);
 
         return redirect()->route('laboratorio.login');

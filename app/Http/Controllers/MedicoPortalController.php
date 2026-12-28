@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\Medico;
+use App\Services\RegistroBitacora;
 use App\Models\Paciente;
 use App\Models\Reporte;
 use App\Services\EvolucionPaciente;
@@ -39,17 +40,23 @@ class MedicoPortalController extends Controller
             ->first();
 
         if (!$medico || !Hash::check($request->password, $medico->password)) {
+            RegistroBitacora::anotar('sesion', 'Intento fallido de entrar al portal de médicos con «'.mb_substr($request->usuario, 0, 100).'»');
+
             return back()->withErrors(['usuario' => 'Usuario o contraseña incorrectos']);
         }
 
         $request->session()->regenerate();
         session(['medico_id' => $medico->id, 'medico_nombre' => $medico->nombre]);
+        RegistroBitacora::anotar('sesion', 'Inició sesión', null, ['medico', $medico->id, $medico->nombre]);
 
         return redirect()->route('medico.reportes');
     }
 
     public function logout()
     {
+        if (session()->has('medico_id')) {
+            RegistroBitacora::anotar('sesion', 'Cerró sesión');
+        }
         session()->forget(['medico_id', 'medico_nombre']);
 
         return redirect()->route('medico.login');

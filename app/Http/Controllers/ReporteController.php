@@ -15,6 +15,7 @@ use App\Models\ResultadoExamen;
 use App\Models\User;
 use App\Services\Comisiones;
 use App\Services\CuentaPaciente;
+use App\Services\RegistroBitacora;
 use App\Services\ReportePdf;
 use App\Support\QrVerificacion;
 use App\Support\RangoReferencia;
@@ -496,6 +497,7 @@ class ReporteController extends Controller
         $this->autorizarDescarga($request, $estado);
 
         $pdf = ReportePdf::generar($reporte, $estado);
+        RegistroBitacora::descarga($reporte, $estado['preliminar'] ? 'Descargó el PDF preliminar' : 'Descargó el PDF de resultados');
 
         // Descargar el PDF definitivo cuenta como entrega al paciente
         if (! $estado['preliminar']) {
@@ -527,6 +529,8 @@ class ReporteController extends Controller
         $estado = ReportePdf::filtrar($reporte, null, true);
         abort_if($estado['vacio'], 404, 'Los resultados de esta orden aún no están listos.');
 
+        RegistroBitacora::descarga($reporte);
+
         return ReportePdf::generar($reporte, $estado)->stream($reporte->nombreArchivo());
     }
 
@@ -541,6 +545,8 @@ class ReporteController extends Controller
 
         $estado = ReportePdf::filtrar($reporte, null, true);
         abort_if($estado['vacio'], 404, 'Los resultados de esta orden aún no están listos.');
+
+        RegistroBitacora::descarga($reporte);
 
         return ReportePdf::generar($reporte, $estado)->stream($reporte->nombreArchivo());
     }
@@ -568,6 +574,7 @@ class ReporteController extends Controller
             $reporte->forceFill(['token_verificacion' => Str::random(40)])->save();
         }
 
+        RegistroBitacora::descarga($reporte, 'Generó el enlace para enviar los resultados');
         $this->marcarEntregados($reporte);
 
         return response()->json([
@@ -666,6 +673,8 @@ class ReporteController extends Controller
 
         $estado = ReportePdf::filtrar($reporte, null, true);
         abort_if($estado['vacio'], 404, 'Los resultados de esta orden aún no están listos.');
+
+        RegistroBitacora::descarga($reporte, 'Se abrió el PDF desde el enlace o QR del paciente');
 
         return ReportePdf::generar($reporte, $estado)
             ->stream($reporte->nombreArchivo())

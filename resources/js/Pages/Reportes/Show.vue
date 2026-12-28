@@ -444,6 +444,10 @@ const imprimirComplementario = () => {
                         class="px-3 py-2 bg-white border border-gray-300 text-gray-700 text-sm rounded-lg hover:bg-gray-50">
                         Historial del paciente
                     </Link>
+                    <Link v-if="permisos.ver_bitacora" :href="route('bitacora.index', { buscar: form.folio })"
+                        class="px-3 py-2 bg-white border border-gray-300 text-gray-700 text-sm no-underline rounded-lg hover:bg-gray-50">
+                        Bitácora
+                    </Link>
                     <Link :href="route('reportes.index')"
                         class="px-3 py-2 bg-gray-600 text-white text-sm rounded-lg hover:bg-gray-700">
                         Volver

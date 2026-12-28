@@ -67,6 +67,7 @@ class User extends Authenticatable
             'gestionar_laboratorios' => $admin,
             'gestionar_inventario' => $admin,
             'anular_abonos' => $admin,
+            'ver_bitacora' => $admin,
         ];
     }
 }

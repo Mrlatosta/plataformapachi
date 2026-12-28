@@ -5,6 +5,7 @@ use Illuminate\Foundation\Application;
 use Illuminate\Support\Facades\Route;
 use Inertia\Inertia;
 use App\Http\Controllers\EstudioController;
+use App\Http\Controllers\BitacoraController;
 use App\Http\Controllers\CapturaResultadosController;
 use App\Http\Controllers\ReporteController;
 use App\Http\Controllers\DashboardController;
@@ -82,6 +83,10 @@ Route::middleware(['auth', 'verified'])->group(function () {
         Route::put('/laboratorios/{id}/precios', [LaboratorioController::class, 'precios'])->whereNumber('id')->name('laboratorios.precios');
         Route::get('/laboratorios/{id}/estado-cuenta', [LaboratorioController::class, 'estadoCuentaPdf'])->whereNumber('id')->name('laboratorios.estado-cuenta');
         Route::patch('/laboratorios/ordenes/{id}/pago', [LaboratorioController::class, 'pago'])->whereNumber('id')->name('laboratorios.pago');
+
+        // Auditoria: quien, que y cuando
+        Route::get('/bitacora', [BitacoraController::class, 'page'])->name('bitacora.index');
+        Route::get('/bitacora/exportar', [BitacoraController::class, 'exportar'])->name('bitacora.exportar');
 
         // Borrar deudas o abonos: solo el administrador
         Route::delete('/cuentas/ordenes/{orden}', [CuentaPacienteController::class, 'desmarcar'])->whereNumber('orden')->name('cuentas.desmarcar');
