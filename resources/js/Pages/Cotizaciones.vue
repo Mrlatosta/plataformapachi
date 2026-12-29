@@ -55,7 +55,7 @@
             <svg class="w-5 h-5 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 6v6m0 0v6m0-6h6m-6 0H6" />
             </svg>
-            Nueva Cotización
+            {{ editando ? `Editando ${editando.folio}` : 'Nueva Cotización' }}
           </button>
           <button
             @click="vistaActual = 'lista'; cargarCotizaciones()"
@@ -78,6 +78,10 @@
 
         <!-- ==================== VISTA: NUEVA COTIZACIÓN ==================== -->
         <template v-if="vistaActual === 'nueva'">
+
+          <p v-if="editando" class="mb-0 px-4 py-3 bg-blue-50 border border-blue-200 rounded-lg text-sm text-blue-800">
+            Estás editando la cotización <strong>{{ editando.folio }}</strong>. Conserva su folio al guardar.
+          </p>
 
           <!-- Fecha de cotización -->
           <div class="bg-white rounded-xl shadow-sm border border-gray-200 overflow-hidden transition-all hover:shadow-md">
@@ -551,13 +555,13 @@
           <!-- Botones de acción -->
           <div class="flex gap-4 justify-end">
             <button
-              @click="limpiarFormulario"
+              @click="editando ? cancelarEdicion() : limpiarFormulario()"
               class="px-6 py-3 bg-gray-200 text-gray-700 rounded-lg hover:bg-gray-300 transition-all font-medium flex items-center"
             >
               <svg class="w-5 h-5 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
               </svg>
-              Limpiar
+              {{ editando ? 'Cancelar edición' : 'Limpiar' }}
             </button>
             <button
               @click="guardarCotizacion"
@@ -571,7 +575,7 @@
                 <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
                 <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
               </svg>
-              {{ guardando ? 'Guardando...' : 'Guardar Cotización' }}
+              {{ guardando ? 'Guardando...' : editando ? 'Guardar cambios' : 'Guardar Cotización' }}
             </button>
           </div>
 
@@ -710,6 +714,17 @@
                           </svg>
                           Marcar Pagada
                         </button>
+                        <button
+                          @click="editarCotizacion(cotizacion.id)"
+                          :disabled="abriendoId !== null"
+                          class="px-3 py-2 bg-amber-50 text-amber-800 rounded-lg hover:bg-amber-100 transition-colors text-xs font-semibold flex items-center disabled:opacity-50"
+                          title="Editar cotización"
+                        >
+                          <svg class="w-4 h-4 mr-1" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
+                          </svg>
+                          {{ abriendoId === cotizacion.id ? 'Abriendo...' : 'Editar' }}
+                        </button>
                       </template>
                       <template v-if="cotizacion.estado === 'pendiente_captura'">
                         <button
@@ -829,6 +844,12 @@ const form = reactive({
   aplica_iva: false,
   notas: '',
 })
+
+// Cotización que se está editando ({ id, folio }); null cuando es nueva
+const editando = ref(null)
+const abriendoId = ref(null)
+// Copia del formulario recién abierto, para avisar antes de perder cambios
+let formInicial = JSON.stringify(form)
 
 const busquedaEstudio = ref('')
 const estudiosFiltrados = ref([])
@@ -996,13 +1017,7 @@ function eliminarEstudio(index) {
   }
 }
 
-function limpiarFormulario() {
-  if (form.estudios.length > 0) {
-    if (!confirm('¿Estás seguro de limpiar toda la información?')) {
-      return
-    }
-  }
-  
+function reiniciarFormulario() {
   form.fecha_cotizacion = new Date().toISOString().split('T')[0]
   form.vigencia = 30
   form.paciente_id = null
@@ -1014,6 +1029,78 @@ function limpiarFormulario() {
   pacienteSeleccionado.value = null
   busquedaPaciente.value = ''
   modoPaciente.value = 'existente'
+  editando.value = null
+  formInicial = JSON.stringify(form)
+}
+
+function puedeDescartar() {
+  return JSON.stringify(form) === formInicial || confirm('Hay cambios sin guardar. ¿Deseas descartarlos?')
+}
+
+async function editarCotizacion(id) {
+  if (abriendoId.value !== null || !puedeDescartar()) return
+
+  abriendoId.value = id
+  try {
+    // Se pide de nuevo por si alguien la cambió o la pagó mientras la lista estaba abierta
+    const { data } = await axios.get(`/api/cotizaciones/${id}`)
+    if (data.estado !== 'pendiente_pago') {
+      mostrarNotificacion(`La cotización ${data.folio} ya está pagada y no se puede editar`, 'error')
+      await cargarCotizaciones()
+      return
+    }
+
+    reiniciarFormulario()
+    form.fecha_cotizacion = data.fecha_cotizacion.slice(0, 10)
+    form.vigencia = data.vigencia
+    form.paciente_id = data.paciente_id
+    form.cliente = {
+      nombre: data.nombre_cliente,
+      email: data.email || '',
+      telefono: data.telefono || '',
+      direccion: data.direccion || '',
+    }
+    form.estudios = data.estudios.map(ce => ({
+      id: ce.estudio_id,
+      nombre: ce.estudio?.nombre || 'Estudio',
+      precio: parseFloat(ce.precio) || 0,
+      cantidad: ce.cantidad,
+      descripcion: ce.descripcion || '',
+      metodo: ce.estudio?.metodo || '',
+      tiempo_entrega: ce.estudio?.tiempo_entrega || '',
+      examenes: ce.estudio?.examenes || [],
+    }))
+    form.descuento = parseFloat(data.descuento) || 0
+    form.aplica_iva = !!data.aplica_iva
+    form.notas = data.notas || ''
+    pacienteSeleccionado.value = data.paciente || null
+    modoPaciente.value = data.paciente ? 'existente' : 'nuevo'
+    editando.value = { id: data.id, folio: data.folio }
+    formInicial = JSON.stringify(form)
+    vistaActual.value = 'nueva'
+    window.scrollTo({ top: 0 })
+  } catch (error) {
+    console.error('Error al abrir la cotización:', error)
+    mostrarNotificacion('No se pudo abrir la cotización', 'error')
+  } finally {
+    abriendoId.value = null
+  }
+}
+
+function cancelarEdicion() {
+  if (!puedeDescartar()) return
+  reiniciarFormulario()
+  vistaActual.value = 'lista'
+}
+
+function limpiarFormulario() {
+  if (form.estudios.length > 0) {
+    if (!confirm('¿Estás seguro de limpiar toda la información?')) {
+      return
+    }
+  }
+
+  reiniciarFormulario()
   
   mostrarNotificacion('Formulario limpiado', 'success')
 }
@@ -1055,22 +1142,13 @@ async function guardarCotizacion() {
   guardando.value = true
 
   try {
-    const response = await axios.post('/api/cotizaciones', form)
+    const response = editando.value
+      ? await axios.put(`/api/cotizaciones/${editando.value.id}`, form)
+      : await axios.post('/api/cotizaciones', form)
     
-    mostrarNotificacion(`Cotización ${response.data.cotizacion.folio} guardada exitosamente`, 'success')
+    mostrarNotificacion(`Cotización ${response.data.cotizacion.folio} ${editando.value ? 'actualizada' : 'guardada exitosamente'}`, 'success')
 
-    // Resetear formulario 
-    form.fecha_cotizacion = new Date().toISOString().split('T')[0]
-    form.vigencia = 30
-    form.paciente_id = null
-    form.cliente = { nombre: '', email: '', telefono: '', direccion: '' }
-    form.estudios = []
-    form.descuento = 0
-    form.aplica_iva = false
-    form.notas = ''
-    pacienteSeleccionado.value = null
-    busquedaPaciente.value = ''
-    modoPaciente.value = 'existente'
+    reiniciarFormulario()
 
     // Recargar lista y cambiar a vista de lista
     await cargarCotizaciones()
@@ -1109,6 +1187,7 @@ async function cambiarEstado(id, nuevoEstado) {
 
   try {
     await axios.put(`/api/cotizaciones/${id}/estado`, { estado: nuevoEstado })
+    if (editando.value?.id === id) reiniciarFormulario()
     mostrarNotificacion(`Estado actualizado a "${etiquetas[nuevoEstado]}"`, 'success')
     await cargarCotizaciones()
   } catch (error) {
@@ -1148,6 +1227,7 @@ async function eliminarCotizacion(id, folio) {
 
   try {
     await axios.delete(`/api/cotizaciones/${id}`)
+    if (editando.value?.id === id) reiniciarFormulario()
     mostrarNotificacion(`Cotización ${folio} eliminada`, 'success')
     await cargarCotizaciones()
   } catch (error) {

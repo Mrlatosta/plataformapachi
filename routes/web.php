@@ -139,6 +139,7 @@ Route::middleware('auth')->group(function () {
     Route::post('/api/cotizaciones', [CotizacionController::class, 'store']);
     Route::get('/api/cotizaciones', [CotizacionController::class, 'index']);
     Route::get('/api/cotizaciones/{id}', [CotizacionController::class, 'show']);
+    Route::put('/api/cotizaciones/{id}', [CotizacionController::class, 'update']);
     Route::put('/api/cotizaciones/{id}/estado', [CotizacionController::class, 'actualizarEstado']);
     Route::get('/api/cotizaciones/{id}/pdf', [CotizacionController::class, 'generarPDF']);
     Route::delete('/api/cotizaciones/{id}', [CotizacionController::class, 'destroy']);
